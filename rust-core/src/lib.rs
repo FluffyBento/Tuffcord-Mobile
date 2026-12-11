@@ -180,14 +180,18 @@ try {{
     let post_script = format!(
         r#"(function() {{
 if (!/(^|\.)discord\.com$/.test(location.hostname)) return;
-if (window.__TUFFCORD_RENDERER_RAN__) return;
-window.__TUFFCORD_RENDERER_RAN__ = true;
-try {{
+if (!window.__TUFFCORD_MOBILE_RAN__) {{
+  window.__TUFFCORD_MOBILE_RAN__ = true;
+  try {{
 {mobile_discord}
-}} catch (e) {{ console.error("[Tuffcord] mobile_discord error:", e); }}
-try {{
+  }} catch (e) {{ console.error("[Tuffcord] mobile_discord error:", e); }}
+}}
+if (!window.__TUFFCORD_RENDERER_RAN__) {{
+  window.__TUFFCORD_RENDERER_RAN__ = true;
+  try {{
 {tuffcord_renderer}
-}} catch (e) {{ console.error("[Tuffcord] renderer error:", e); }}
+  }} catch (e) {{ console.error("[Tuffcord] renderer error:", e); }}
+}}
 }})();"#,
     );
 
