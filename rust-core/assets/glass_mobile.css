@@ -22,6 +22,12 @@ html.tuffcord-glass {
     --cos-radius-sm: 10px;
     --cos-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
+    --brand-experiment: var(--cos-accent) !important;
+    --brand-500: var(--cos-accent) !important;
+    --brand-560: var(--cos-accent-2) !important;
+}
+
+html.tuffcord-glass:not([data-tuff-bg="native"]) {
     --background-base-lowest: transparent !important;
     --background-base-low: transparent !important;
     --background-base-lower: transparent !important;
@@ -41,9 +47,14 @@ html.tuffcord-glass {
     --chat-background-default: transparent !important;
     --home-background: transparent !important;
     --channeltextarea-background: var(--cos-bg-elevated) !important;
-    --brand-experiment: var(--cos-accent) !important;
-    --brand-500: var(--cos-accent) !important;
-    --brand-560: var(--cos-accent-2) !important;
+}
+
+html.tuffcord-glass[data-tuff-bg="native"] {
+    --cos-bg-panel: color-mix(in srgb, var(--background-primary, transparent) 58%, transparent);
+    --cos-bg-sidebar: color-mix(in srgb, var(--background-secondary, transparent) 64%, transparent);
+    --cos-bg-elevated: color-mix(in srgb, var(--background-secondary-alt, rgba(128, 128, 128, 0.18)) 76%, transparent);
+    --cos-bg-popout: var(--background-floating, rgba(18, 20, 26, 0.92));
+    --cos-bg-header: rgba(255, 255, 255, 0.04);
 }
 
 html.tuffcord-glass[data-tuff-accent="jade-emerald"] {
@@ -75,10 +86,10 @@ html.tuffcord-glass[data-tuff-accent="titanium-silver"] {
 }
 
 /* Signature Aurora Canvas */
-html.tuffcord-glass body,
-html.tuffcord-glass #app-mount,
-html.tuffcord-glass [class*="appMount_"],
-html.tuffcord-glass [class*="app_"] {
+html.tuffcord-glass:not([data-tuff-bg="native"]) body,
+html.tuffcord-glass:not([data-tuff-bg="native"]) #app-mount,
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="appMount_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="app_"] {
     background:
         radial-gradient(ellipse 74% 50% at 10% 8%, var(--cos-accent-soft), transparent 62%),
         radial-gradient(ellipse 62% 52% at 90% 90%, var(--cos-accent-glow), transparent 60%),
@@ -87,22 +98,22 @@ html.tuffcord-glass [class*="app_"] {
 }
 
 /* Clear opaque wrappers */
-html.tuffcord-glass [class*="bg_"],
-html.tuffcord-glass [class*="layers_"],
-html.tuffcord-glass [class*="layer_"],
-html.tuffcord-glass [class*="base_"],
-html.tuffcord-glass [class*="content_"],
-html.tuffcord-glass [class*="sidebar_"],
-html.tuffcord-glass [class*="sidebarList_"] > *,
-html.tuffcord-glass [class*="sidebarList_"] [class*="scroller_"],
-html.tuffcord-glass nav[class*="privateChannels_"] [class*="scroller_"],
-html.tuffcord-glass nav[class*="guilds_"] [class*="scroller_"],
-html.tuffcord-glass [class*="chat_"],
-html.tuffcord-glass main[class*="chatContent_"],
-html.tuffcord-glass main[class*="chatContent_"] [class*="scroller_"],
-html.tuffcord-glass [class*="peopleColumn_"],
-html.tuffcord-glass [class*="tabBody_"],
-html.tuffcord-glass [class*="panels_"] > div {
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="bg_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="layers_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="layer_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="base_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="content_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="sidebar_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="sidebarList_"] > *,
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="sidebarList_"] [class*="scroller_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) nav[class*="privateChannels_"] [class*="scroller_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) nav[class*="guilds_"] [class*="scroller_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="chat_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) main[class*="chatContent_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) main[class*="chatContent_"] [class*="scroller_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="peopleColumn_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="tabBody_"],
+html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="panels_"] > div {
     background: transparent !important;
     background-color: transparent !important;
 }
@@ -244,7 +255,7 @@ html[data-tc-pane="members"] [class*="page_"] {
 [class*="chat_"] > section[class*="title_"] {
     padding: 0 8px !important;
     min-height: 48px !important;
-    background: rgba(15, 23, 42, 0.55) !important;
+    background: var(--cos-bg-header, rgba(15, 23, 42, 0.55)) !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
     display: flex !important;
     align-items: center !important;
