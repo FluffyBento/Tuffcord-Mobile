@@ -13,15 +13,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-const APP_DESCRIPTION: &str = "Tuffcord Mobile - Discord Mobile UX in Rust/Android with Vencord Plugins, Cloud Sync & ColorOS 17 Glass";
+const APP_DESCRIPTION: &str = "Tuffcord Mobile - Discord Mobile UX in Rust/Android with Vencord Plugins, Cloud Sync & Liquid Glass";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MobileSettings {
     pub discord_branch: String,
     pub theme_style: String,
-    pub color_os_accent: String,
-    pub color_os_glass_intensity: String,
+    pub glass_accent: String,
+    pub glass_intensity: String,
     pub mic_boost: f32,
     pub hardware_acceleration: bool,
     pub screenshare_fix_black_lines: bool,
@@ -40,9 +40,9 @@ impl Default for MobileSettings {
     fn default() -> Self {
         Self {
             discord_branch: "stable".to_string(),
-            theme_style: "coloros17".to_string(),
-            color_os_accent: "aurora-blue".to_string(),
-            color_os_glass_intensity: "balanced".to_string(),
+            theme_style: "glass".to_string(),
+            glass_accent: "aurora-blue".to_string(),
+            glass_intensity: "balanced".to_string(),
             mic_boost: 1.4,
             hardware_acceleration: true,
             screenshare_fix_black_lines: false,
@@ -80,10 +80,14 @@ fn themes_dir(dir: &Path) -> PathBuf {
 }
 
 fn load_settings(dir: &Path) -> MobileSettings {
-    fs::read_to_string(settings_file(dir))
+    let mut s = fs::read_to_string(settings_file(dir))
         .ok()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default()
+        .and_then(|raw| serde_json::from_str::<MobileSettings>(&raw).ok())
+        .unwrap_or_default();
+    if s.theme_style != "default" {
+        s.theme_style = "glass".to_string();
+    }
+    s
 }
 
 fn save_settings(dir: &Path, settings: &MobileSettings) -> Result<(), String> {
@@ -128,7 +132,7 @@ pub fn build_bootstrap_scripts_json(dir: &Path) -> String {
         "quickCss": quick_css,
         "themes": themes,
         "vencordCss": vencord_css,
-        "colorOs17Css": include_str!("../assets/coloros17_mobile.css"),
+        "glassCss": include_str!("../assets/glass_mobile.css"),
         "autostartEnabled": false,
         "keybindSocketPath": "",
         "gpu": {
@@ -403,10 +407,10 @@ mod tests {
         let s = MobileSettings::default();
         assert!(s.swipe_gestures);
         assert!(s.hide_status_bar);
-        assert_eq!(s.theme_style, "coloros17");
+        assert_eq!(s.theme_style, "glass");
         save_settings(&dir, &s).unwrap();
         let back = load_settings(&dir);
-        assert_eq!(back.theme_style, "coloros17");
+        assert_eq!(back.theme_style, "glass");
         let _ = fs::remove_dir_all(&dir);
     }
 }

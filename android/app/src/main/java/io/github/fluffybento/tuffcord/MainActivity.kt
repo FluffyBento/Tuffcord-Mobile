@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -31,20 +32,25 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
 import kotlin.math.abs
 
 class MainActivity : Activity() {
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
-    private lateinit var gestureDetector: GestureDetector
+    private lateinit var dataDirPath: String
+    private var gestureDetector: GestureDetector? = null
 
+    private val ioExecutor = Executors.newCachedThreadPool()
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var vencordDownloadStarted = false
@@ -61,107 +67,138 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        configureWindowBars()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+            }
 
-        rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#070B14"))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            val dir = File(filesDir, "tuffcord")
+            dir.mkdirs()
+            dataDirPath = dir.absolutePath
+
+            rootContainer = FrameLayout(this).apply {
+                setBackgroundColor(Color.parseColor("#070B14"))
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+
+            rootContainer.setOnApplyWindowInsetsListener { view, insets ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val statusVisible = insets.isVisible(WindowInsets.Type.statusBars())
+                    val topPad = if (statusVisible) {
+                        insets.getInsets(WindowInsets.Type.statusBars()).top
+                    } else {
+                        0
+                    }
+                    val imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom
+                    val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                    view.setPadding(0, topPad, 0, maxOf(imeBottom, navBottom))
+                } else {
+                    @Suppress("DEPRECATION")
+                    view.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
+                }
+                insets
+            }
+
+            webView = WebView(this).apply {
+                setBackgroundColor(Color.parseColor("#070B14"))
+                overScrollMode = View.OVER_SCROLL_NEVER
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            }
+
+            configureWebView(webView)
+            rootContainer.addView(webView)
+            setContentView(rootContainer)
+
+            applySystemBarsVisibility()
+            setupGestureDetector()
+
+            val deepPath = intent?.data?.takeIf { it.scheme == "discord" }?.path
+            ioExecutor.execute {
+                ensureVencordDownloaded()
+                val baseUrl = try {
+                    NativeBridge.getStartUrl(dataDirPath)
+                } catch (_: Throwable) {
+                    "https://discord.com/channels/@me"
+                }
+                val targetUrl = if (!deepPath.isNullOrEmpty() && deepPath != "/") {
+                    baseUrl.removeSuffix("/channels/@me").removeSuffix("/app") + deepPath
+                } else {
+                    baseUrl
+                }
+                runOnUiThread {
+                    if (!isFinishing && ::webView.isInitialized) {
+                        webView.loadUrl(targetUrl)
+                    }
+                }
+            }
+        } catch (err: Throwable) {
+            showStartupError(err)
         }
+    }
 
-        webView = WebView(this).apply {
+    private fun showStartupError(err: Throwable) {
+        val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#070B14"))
-            overScrollMode = View.OVER_SCROLL_NEVER
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
+            setPadding(40, 80, 40, 80)
         }
-
-        rootContainer.addView(webView)
-        setContentView(rootContainer)
-        setupInsetsHandling()
-        setupGestureDetector()
-
-        configureWebView(webView)
-        ensureVencordDownloaded()
-
-        val targetUrl = resolveInitialUrl(intent)
-        webView.loadUrl(targetUrl)
+        val tv = TextView(this).apply {
+            setTextColor(Color.parseColor("#F8FAFC"))
+            textSize = 14f
+            text = "Tuffcord Mobile startup failed:\n\n${err.stackTraceToString()}"
+        }
+        scroll.addView(tv)
+        setContentView(scroll)
     }
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        intent?.let {
-            val uri = it.data
-            if (uri != null && uri.scheme == "discord") {
-                val path = uri.path ?: "/channels/@me"
-                webView.loadUrl("https://discord.com$path")
-            }
+        val uri = intent?.data ?: return
+        if (uri.scheme == "discord" && ::webView.isInitialized) {
+            val path = uri.path ?: "/channels/@me"
+            webView.loadUrl("https://discord.com$path")
         }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            configureWindowBars()
+            applySystemBarsVisibility()
         }
     }
 
-    private fun resolveInitialUrl(intent: Intent?): String {
-        val uri = intent?.data
-        if (uri != null && uri.scheme == "discord") {
-            val path = uri.path ?: "/channels/@me"
-            return "https://discord.com$path"
-        }
-        return NativeBridge.getStartUrl(filesDir.absolutePath)
-    }
-
-    private fun configureWindowBars() {
-        window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.parseColor("#070B14")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val lp = window.attributes
-            lp.layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
-            window.attributes = lp
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let { controller ->
-                controller.hide(WindowInsets.Type.statusBars())
-                controller.systemBarsBehavior =
-                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                )
-        }
-    }
-
-    private fun setupInsetsHandling() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            rootContainer.setOnApplyWindowInsetsListener { view, insets ->
-                val statusVisible = insets.isVisible(WindowInsets.Type.statusBars())
-                val topPad = if (statusVisible) {
-                    insets.getInsets(WindowInsets.Type.statusBars()).top
-                } else {
-                    0
+    private fun applySystemBarsVisibility() {
+        try {
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.parseColor("#070B14")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(false)
+                window.insetsController?.let { controller ->
+                    controller.hide(WindowInsets.Type.statusBars())
+                    controller.systemBarsBehavior =
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 }
-                val imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom
-                val navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-                view.setPadding(0, topPad, 0, maxOf(imeBottom, navBottom))
-                insets
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    )
             }
+            if (::rootContainer.isInitialized) {
+                rootContainer.requestApplyInsets()
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -181,7 +218,7 @@ class MainActivity : Activity() {
                     velocityX: Float,
                     velocityY: Float
                 ): Boolean {
-                    if (e1 == null) return false
+                    if (e1 == null || !::webView.isInitialized) return false
                     val dx = e2.x - e1.x
                     val dy = e2.y - e1.y
 
@@ -218,14 +255,19 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (::gestureDetector.isInitialized) {
-            gestureDetector.onTouchEvent(ev)
+        try {
+            gestureDetector?.onTouchEvent(ev)
+        } catch (_: Throwable) {
         }
         return super.dispatchTouchEvent(ev)
     }
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if (!::webView.isInitialized) {
+            super.onBackPressed()
+            return
+        }
         webView.evaluateJavascript(
             "(function(){return window.__tuffcordMobileBack ? !!window.__tuffcordMobileBack() : false;})()"
         ) { result ->
@@ -257,14 +299,18 @@ class MainActivity : Activity() {
         ws.displayZoomControls = false
         ws.setSupportMultipleWindows(true)
         ws.javaScriptCanOpenWindowsAutomatically = true
-        ws.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        ws.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
 
-        val cookies = CookieManager.getInstance()
-        cookies.setAcceptCookie(true)
-        cookies.setAcceptThirdPartyCookies(view, true)
+        try {
+            val cookies = CookieManager.getInstance()
+            cookies.setAcceptCookie(true)
+            cookies.setAcceptThirdPartyCookies(view, true)
+        } catch (_: Throwable) {
+        }
 
-        view.addJavascriptInterface(AndroidHostBridge(), "TuffcordAndroid")
-        view.addJavascriptInterface(AndroidHostBridge(), "ipc")
+        val bridge = AndroidHostBridge()
+        view.addJavascriptInterface(bridge, "TuffcordAndroid")
+        view.addJavascriptInterface(bridge, "ipc")
 
         view.webViewClient = object : WebViewClient() {
             override fun onPageStarted(wv: WebView?, url: String?, favicon: Bitmap?) {
@@ -316,7 +362,10 @@ class MainActivity : Activity() {
                     settings.domStorageEnabled = true
                     settings.userAgentString = DESKTOP_COMPAT_UA
                 }
-                CookieManager.getInstance().setAcceptThirdPartyCookies(popupWebView, true)
+                try {
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(popupWebView, true)
+                } catch (_: Throwable) {
+                }
 
                 val dialog = Dialog(this@MainActivity, android.R.style.Theme_DeviceDefault_NoActionBar).apply {
                     setContentView(popupWebView)
@@ -400,8 +449,9 @@ class MainActivity : Activity() {
 
     private fun enableVoiceAudioMode() {
         try {
-            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             am.mode = AudioManager.MODE_IN_COMMUNICATION
+            am.isMicrophoneMute = false
             @Suppress("DEPRECATION")
             if (!am.isBluetoothScoOn && !am.isWiredHeadsetOn) {
                 am.isSpeakerphoneOn = true
@@ -488,8 +538,8 @@ class MainActivity : Activity() {
 
     private fun injectBootstrap(wv: WebView?) {
         val target = wv ?: return
-        val jsonStr = NativeBridge.buildBootstrapScripts(filesDir.absolutePath)
         try {
+            val jsonStr = NativeBridge.buildBootstrapScripts(dataDirPath)
             val scripts = JSONArray(jsonStr)
             for (i in 0 until scripts.length()) {
                 val script = scripts.getString(i)
@@ -497,34 +547,35 @@ class MainActivity : Activity() {
                     target.evaluateJavascript(script, null)
                 }
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
     }
 
     private fun ensureVencordDownloaded() {
         if (vencordDownloadStarted) return
-        if (NativeBridge.hasVencordFiles(filesDir.absolutePath)) return
+        val hasFiles = try {
+            NativeBridge.hasVencordFiles(dataDirPath)
+        } catch (_: Throwable) {
+            return
+        }
+        if (hasFiles) return
         vencordDownloadStarted = true
 
-        thread(name = "vencord-fetch") {
-            val bases = listOf(
-                "https://github.com/Vendicated/Vencord/releases/download/devbuild",
-                "https://vencord.dev/releases/devbuild"
-            )
-            var jsBody = ""
-            var cssBody = ""
-            for (base in bases) {
-                if (jsBody.isEmpty()) jsBody = downloadText("$base/vencordDesktopRenderer.js")
-                if (cssBody.isEmpty()) cssBody = downloadText("$base/vencordDesktopRenderer.css")
-                if (jsBody.isNotEmpty() && cssBody.isNotEmpty()) break
-            }
-            if (jsBody.isNotEmpty() && cssBody.isNotEmpty()) {
-                NativeBridge.saveVencordFiles(filesDir.absolutePath, jsBody, cssBody)
-                runOnUiThread {
-                    if (::webView.isInitialized) {
-                        webView.reload()
-                    }
-                }
+        val bases = listOf(
+            "https://github.com/Vendicated/Vencord/releases/download/devbuild",
+            "https://vencord.dev/releases/devbuild"
+        )
+        var jsBody = ""
+        var cssBody = ""
+        for (base in bases) {
+            if (jsBody.isEmpty()) jsBody = downloadText("$base/vencordDesktopRenderer.js")
+            if (cssBody.isEmpty()) cssBody = downloadText("$base/vencordDesktopRenderer.css")
+            if (jsBody.isNotEmpty() && cssBody.isNotEmpty()) break
+        }
+        if (jsBody.isNotEmpty() && cssBody.isNotEmpty()) {
+            try {
+                NativeBridge.saveVencordFiles(dataDirPath, jsBody, cssBody)
+            } catch (_: Throwable) {
             }
         }
     }
@@ -548,7 +599,7 @@ class MainActivity : Activity() {
     }
 
     private fun handleHttpFetch(id: Long, args: JSONObject) {
-        thread(name = "tuffcord-http-fetch") {
+        ioExecutor.execute {
             try {
                 val urlStr = args.optString("url", "")
                 val method = args.optString("method", "GET").uppercase()
@@ -643,8 +694,16 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
             }
 
-            thread(name = "tuffcord-ipc") {
-                val replyRaw = NativeBridge.dispatchIpc(filesDir.absolutePath, raw)
+            ioExecutor.execute {
+                val replyRaw = try {
+                    NativeBridge.dispatchIpc(dataDirPath, raw)
+                } catch (err: Throwable) {
+                    JSONObject()
+                        .put("id", 0)
+                        .put("ok", false)
+                        .put("result", err.message ?: "JNI error")
+                        .toString()
+                }
                 try {
                     val rep = JSONObject(replyRaw)
                     val id = rep.optLong("id", 0L)
@@ -673,9 +732,11 @@ class MainActivity : Activity() {
                         }
                     } else if (action == "repair") {
                         vencordDownloadStarted = false
-                        ensureVencordDownloaded()
-                        runOnUiThread {
-                            webView.reload()
+                        ioExecutor.execute {
+                            ensureVencordDownloaded()
+                            runOnUiThread {
+                                webView.reload()
+                            }
                         }
                     }
                 } catch (_: Exception) {

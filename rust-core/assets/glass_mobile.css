@@ -1,9 +1,9 @@
 /*
- * Tuffcord Mobile: ColorOS 17 Liquid-Glass + True Discord Mobile 2-Pane Sliding Layout
+ * Tuffcord Mobile: Liquid Glass + True Discord Mobile 2-Pane Sliding Layout
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-html.tuffcord-coloros17 {
+html.tuffcord-glass {
     --cos-accent: #2563eb;
     --cos-accent-2: #38bdf8;
     --cos-accent-soft: rgba(37, 99, 235, 0.24);
@@ -46,28 +46,28 @@ html.tuffcord-coloros17 {
     --brand-560: var(--cos-accent-2) !important;
 }
 
-html.tuffcord-coloros17[data-coloros-accent="jade-emerald"] {
+html.tuffcord-glass[data-tuff-accent="jade-emerald"] {
     --cos-accent: #059669;
     --cos-accent-2: #34d399;
     --cos-accent-soft: rgba(16, 185, 129, 0.24);
     --cos-accent-glow: rgba(52, 211, 153, 0.32);
 }
 
-html.tuffcord-coloros17[data-coloros-accent="sunset-coral"] {
+html.tuffcord-glass[data-tuff-accent="sunset-coral"] {
     --cos-accent: #ea580c;
     --cos-accent-2: #fb7185;
     --cos-accent-soft: rgba(249, 115, 22, 0.24);
     --cos-accent-glow: rgba(251, 113, 133, 0.32);
 }
 
-html.tuffcord-coloros17[data-coloros-accent="orchid-violet"] {
+html.tuffcord-glass[data-tuff-accent="orchid-violet"] {
     --cos-accent: #7c3aed;
     --cos-accent-2: #c084fc;
     --cos-accent-soft: rgba(139, 92, 246, 0.24);
     --cos-accent-glow: rgba(192, 132, 252, 0.32);
 }
 
-html.tuffcord-coloros17[data-coloros-accent="titanium-silver"] {
+html.tuffcord-glass[data-tuff-accent="titanium-silver"] {
     --cos-accent: #64748b;
     --cos-accent-2: #e2e8f0;
     --cos-accent-soft: rgba(148, 163, 184, 0.22);
@@ -75,10 +75,10 @@ html.tuffcord-coloros17[data-coloros-accent="titanium-silver"] {
 }
 
 /* Signature Aurora Canvas */
-html.tuffcord-coloros17 body,
-html.tuffcord-coloros17 #app-mount,
-html.tuffcord-coloros17 [class*="appMount_"],
-html.tuffcord-coloros17 [class*="app_"] {
+html.tuffcord-glass body,
+html.tuffcord-glass #app-mount,
+html.tuffcord-glass [class*="appMount_"],
+html.tuffcord-glass [class*="app_"] {
     background:
         radial-gradient(ellipse 74% 50% at 10% 8%, var(--cos-accent-soft), transparent 62%),
         radial-gradient(ellipse 62% 52% at 90% 90%, var(--cos-accent-glow), transparent 60%),
@@ -87,22 +87,22 @@ html.tuffcord-coloros17 [class*="app_"] {
 }
 
 /* Clear opaque wrappers */
-html.tuffcord-coloros17 [class*="bg_"],
-html.tuffcord-coloros17 [class*="layers_"],
-html.tuffcord-coloros17 [class*="layer_"],
-html.tuffcord-coloros17 [class*="base_"],
-html.tuffcord-coloros17 [class*="content_"],
-html.tuffcord-coloros17 [class*="sidebar_"],
-html.tuffcord-coloros17 [class*="sidebarList_"] > *,
-html.tuffcord-coloros17 [class*="sidebarList_"] [class*="scroller_"],
-html.tuffcord-coloros17 nav[class*="privateChannels_"] [class*="scroller_"],
-html.tuffcord-coloros17 nav[class*="guilds_"] [class*="scroller_"],
-html.tuffcord-coloros17 [class*="chat_"],
-html.tuffcord-coloros17 main[class*="chatContent_"],
-html.tuffcord-coloros17 main[class*="chatContent_"] [class*="scroller_"],
-html.tuffcord-coloros17 [class*="peopleColumn_"],
-html.tuffcord-coloros17 [class*="tabBody_"],
-html.tuffcord-coloros17 [class*="panels_"] > div {
+html.tuffcord-glass [class*="bg_"],
+html.tuffcord-glass [class*="layers_"],
+html.tuffcord-glass [class*="layer_"],
+html.tuffcord-glass [class*="base_"],
+html.tuffcord-glass [class*="content_"],
+html.tuffcord-glass [class*="sidebar_"],
+html.tuffcord-glass [class*="sidebarList_"] > *,
+html.tuffcord-glass [class*="sidebarList_"] [class*="scroller_"],
+html.tuffcord-glass nav[class*="privateChannels_"] [class*="scroller_"],
+html.tuffcord-glass nav[class*="guilds_"] [class*="scroller_"],
+html.tuffcord-glass [class*="chat_"],
+html.tuffcord-glass main[class*="chatContent_"],
+html.tuffcord-glass main[class*="chatContent_"] [class*="scroller_"],
+html.tuffcord-glass [class*="peopleColumn_"],
+html.tuffcord-glass [class*="tabBody_"],
+html.tuffcord-glass [class*="panels_"] > div {
     background: transparent !important;
     background-color: transparent !important;
 }
@@ -297,24 +297,24 @@ html[data-tc-pane="members"] [class*="nowPlayingColumn_"] {
 }
 
 /* Chat Composer Bar */
-html.tuffcord-coloros17 form[class*="form_"] {
+html.tuffcord-glass form[class*="form_"] {
     padding: 0 8px !important;
 }
 
-html.tuffcord-coloros17 form[class*="form_"] div[class*="scrollableContainer_"] {
+html.tuffcord-glass form[class*="form_"] div[class*="scrollableContainer_"] {
     background: var(--cos-bg-elevated) !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     border-radius: 20px !important;
 }
 
 /* Active Channel Pills */
-html.tuffcord-coloros17 a[class*="link_"],
-html.tuffcord-coloros17 div[class*="interactive_"] {
+html.tuffcord-glass a[class*="link_"],
+html.tuffcord-glass div[class*="interactive_"] {
     border-radius: 12px !important;
 }
 
-html.tuffcord-coloros17 div[class*="modeSelected_"] a[class*="link_"],
-html.tuffcord-coloros17 a[class*="selected_"] {
+html.tuffcord-glass div[class*="modeSelected_"] a[class*="link_"],
+html.tuffcord-glass a[class*="selected_"] {
     background: linear-gradient(135deg, var(--cos-accent-soft), rgba(255, 255, 255, 0.08)) !important;
     box-shadow: inset 3px 0 0 var(--cos-accent-2) !important;
 }

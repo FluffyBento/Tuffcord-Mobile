@@ -79,7 +79,7 @@ jobs:
           name: "Tuffcord Mobile ${{ github.ref_name }}"
           generate_release_notes: true
           body: |
-            Standalone **Tuffcord Mobile** APK (ColorOS 17 Glass + Discord Mobile 3-pane sliding UI & swipe gestures + Vencord Plugins & Cloud Sync).
+            Standalone **Tuffcord Mobile** APK (Liquid Glass + Discord Mobile 3-pane sliding UI & swipe gestures + Vencord Plugins & Cloud Sync).
 
             - **ARM64 + ARMv7 + x86_64** universal APK (`Tuffcord-Mobile-${{ steps.ver.outputs.version }}.apk`)
             - Desktop app (Linux AppImage / RPM & Windows EXE): https://github.com/FluffyBento/Tuffcord
