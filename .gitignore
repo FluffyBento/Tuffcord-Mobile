@@ -1,0 +1,7 @@
+/target
+rust-core/target/
+android/.gradle/
+android/app/build/
+android/app/src/main/jniLibs/
+.DS_Store
+.env

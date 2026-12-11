@@ -1,0 +1,84 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag override (e.g. v1.0.0)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: ver
+        run: |
+          RAW="${GITHUB_REF_NAME#v}"
+          if [ -n "${{ inputs.tag }}" ]; then
+            RAW="${{ inputs.tag }}"
+            RAW="${RAW#v}"
+          fi
+          if [ -z "$RAW" ] || [ "$RAW" = "main" ]; then
+            RAW=$(grep -m1 '^version = ' rust-core/Cargo.toml | cut -d'"' -f2)
+          fi
+          echo "version=$RAW" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK and SDK 35
+        run: |
+          sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          components: clippy
+      - uses: taiki-e/install-action@cargo-ndk
+      - name: Run Rust tests and clippy
+        run: |
+          cargo test --manifest-path rust-core/Cargo.toml
+          cargo clippy --manifest-path rust-core/Cargo.toml --all-targets -- -D warnings
+      - name: Build Rust JNI libraries (.so)
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build --manifest-path rust-core/Cargo.toml --release
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            test -f "android/app/src/main/jniLibs/$abi/libtuffcord_mobile.so"
+          done
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Build release APK
+        run: |
+          gradle --project-dir android assembleRelease --no-daemon
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/Tuffcord-Mobile-${{ steps.ver.outputs.version }}.apk"
+          (cd dist && sha256sum "Tuffcord-Mobile-${{ steps.ver.outputs.version }}.apk" > SHA256SUMS.txt)
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tuffcord-mobile-apk
+          path: dist/*
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Tuffcord Mobile ${{ github.ref_name }}"
+          generate_release_notes: true
+          body: |
+            Standalone **Tuffcord Mobile** APK (ColorOS 17 Glass + Discord Mobile 3-pane sliding UI & swipe gestures + Vencord Plugins & Cloud Sync).
+
+            - **ARM64 + ARMv7 + x86_64** universal APK (`Tuffcord-Mobile-${{ steps.ver.outputs.version }}.apk`)
+            - Desktop app (Linux AppImage / RPM & Windows EXE): https://github.com/FluffyBento/Tuffcord
+          files: dist/*
