@@ -1,11 +1,9 @@
 /*
- * Tuffcord Mobile App Navigation & Gesture Controller
- * Makes Discord Web behave cleanly like the Discord Mobile App:
+ * Tuffcord Mobile App Navigation, Video-Call Fullscreen, Mobile Settings & Gesture Controller
  *  - Clean 3-pane state machine via html[data-tc-pane="channels" | "chat" | "members"]
- *  - Hooks history.pushState/replaceState AND DM/Channel taps -> opens "chat" immediately
- *  - Native swipe gestures: right -> open channels / close members; left -> close channels / open members
- *  - Bottom Discord Mobile Navigation Bar (hidden when inside chat so typing & Send stay unobstructed)
- *  - Top header Back button & Members button injection
+ *  - Clean 2-pane Discord Settings via html[data-tc-settings-pane="menu" | "content"]
+ *  - Mobile Video Call Fullscreen via html[data-tc-call-fs="true"] + .tc-call-fs-tile (blocks desktop minimize toggle!)
+ *  - Triggers resize dispatch on pane changes so Discord virtualized chat scroller always renders immediately
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 (function () {
@@ -33,11 +31,19 @@
             dock.setAttribute("data-pane", pane);
         }
 
+        function triggerLayoutRefresh() {
+            try {
+                window.dispatchEvent(new Event("resize"));
+            } catch (_) {}
+        }
+
         function setPane(next) {
             if (next !== "channels" && next !== "chat" && next !== "members") return;
             const root = document.documentElement;
             if (root) root.setAttribute("data-tc-pane", next);
             syncDockActiveState(next);
+            setTimeout(triggerLayoutRefresh, 40);
+            setTimeout(triggerLayoutRefresh, 240);
         }
 
         function getPane() {
@@ -46,6 +52,113 @@
         }
 
         setPane(initialPane());
+
+        // --- Video Call Mobile Fullscreen State ---
+        function exitCallFullscreen() {
+            const root = document.documentElement;
+            if (root) root.removeAttribute("data-tc-call-fs");
+            document.querySelectorAll(".tc-call-fs-tile").forEach(el => {
+                el.classList.remove("tc-call-fs-tile");
+            });
+            const bar = document.getElementById("tc-video-fs-bar");
+            if (bar) bar.remove();
+            setTimeout(triggerLayoutRefresh, 60);
+        }
+
+        function enterCallFullscreen(tile) {
+            if (!tile) return;
+            exitCallFullscreen();
+            const root = document.documentElement;
+            if (root) root.setAttribute("data-tc-call-fs", "true");
+            tile.classList.add("tc-call-fs-tile");
+
+            const bar = document.createElement("div");
+            bar.id = "tc-video-fs-bar";
+            bar.innerHTML = `
+                <button type="button" id="tc-video-fs-exit">&#8595; Exit Fullscreen</button>
+                <span class="tc-vfs-hint">Tap video to hide controls</span>
+            `;
+            bar.querySelector("#tc-video-fs-exit").onclick = (ev) => {
+                ev.stopPropagation();
+                exitCallFullscreen();
+            };
+            document.body.appendChild(bar);
+            setTimeout(triggerLayoutRefresh, 60);
+        }
+
+        function toggleCallFullscreen(tile) {
+            if (!tile) return;
+            if (tile.classList.contains("tc-call-fs-tile")) {
+                const bar = document.getElementById("tc-video-fs-bar");
+                if (bar) {
+                    bar.classList.toggle("tc-vfs-hidden");
+                }
+            } else {
+                enterCallFullscreen(tile);
+            }
+        }
+
+        // --- Mobile 2-Pane Settings State ---
+        function setSettingsPane(next) {
+            const root = document.documentElement;
+            if (!root) return;
+            if (next === "menu" || next === "content") {
+                root.setAttribute("data-tc-settings-pane", next);
+            } else {
+                root.removeAttribute("data-tc-settings-pane");
+            }
+            const backBtn = document.getElementById("tc-mob-set-back");
+            const titleEl = document.getElementById("tc-mob-set-title");
+            if (backBtn) {
+                backBtn.style.visibility = next === "content" ? "visible" : "hidden";
+            }
+            if (titleEl && next === "menu") {
+                titleEl.textContent = "Settings";
+            }
+            setTimeout(triggerLayoutRefresh, 40);
+        }
+
+        function ensureMobileSettingsBar() {
+            const view = document.querySelector('[class*="standardSidebarView_"]');
+            const root = document.documentElement;
+            if (!view) {
+                if (root && root.hasAttribute("data-tc-settings-pane")) {
+                    root.removeAttribute("data-tc-settings-pane");
+                }
+                const oldBar = document.getElementById("tc-mob-settings-bar");
+                if (oldBar) oldBar.remove();
+                return;
+            }
+
+            if (root && !root.getAttribute("data-tc-settings-pane")) {
+                setSettingsPane("menu");
+            }
+
+            if (!document.getElementById("tc-mob-settings-bar")) {
+                const bar = document.createElement("div");
+                bar.id = "tc-mob-settings-bar";
+                bar.innerHTML = `
+                    <button type="button" id="tc-mob-set-back">&#8592; Settings</button>
+                    <span id="tc-mob-set-title">Settings</span>
+                    <button type="button" id="tc-mob-set-close">&#10005;</button>
+                `;
+                bar.querySelector("#tc-mob-set-back").onclick = (ev) => {
+                    ev.stopPropagation();
+                    setSettingsPane("menu");
+                };
+                bar.querySelector("#tc-mob-set-close").onclick = (ev) => {
+                    ev.stopPropagation();
+                    const closeBtn = view.querySelector('[class*="closeButton_"], [aria-label="Close"], [aria-label="Schließen"]');
+                    if (closeBtn) closeBtn.click();
+                    else {
+                        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }));
+                    }
+                };
+                view.appendChild(bar);
+                const cur = root ? root.getAttribute("data-tc-settings-pane") : "menu";
+                setSettingsPane(cur || "menu");
+            }
+        }
 
         function isAnyModalOpen() {
             return Boolean(
@@ -57,11 +170,19 @@
 
         // Native Android swipe handler called from MainActivity.kt GestureDetector
         window.__tuffcordMobileGesture = function (dir) {
+            if (document.documentElement?.getAttribute("data-tc-call-fs") === "true") {
+                return false;
+            }
             const quickOpen = document.getElementById("tuffcord-quick-drawer")?.classList.contains("open");
             if (quickOpen) {
                 if (dir === "up") {
                     document.getElementById("tc-qd-close")?.click();
                 }
+                return true;
+            }
+            const settingsPane = document.documentElement?.getAttribute("data-tc-settings-pane");
+            if (settingsPane === "content" && dir === "right") {
+                setSettingsPane("menu");
                 return true;
             }
             if (isAnyModalOpen()) return false;
@@ -91,6 +212,10 @@
 
         // Native Android Back button handler called from MainActivity.kt onBackPressed()
         window.__tuffcordMobileBack = function () {
+            if (document.documentElement?.getAttribute("data-tc-call-fs") === "true") {
+                exitCallFullscreen();
+                return true;
+            }
             const quick = document.getElementById("tuffcord-quick-drawer");
             if (quick && quick.classList.contains("open")) {
                 document.getElementById("tc-qd-close")?.click();
@@ -100,6 +225,19 @@
             if (settingsModal) {
                 settingsModal.remove();
                 return true;
+            }
+            const settingsView = document.querySelector('[class*="standardSidebarView_"]');
+            if (settingsView) {
+                const sp = document.documentElement?.getAttribute("data-tc-settings-pane");
+                if (sp === "content") {
+                    setSettingsPane("menu");
+                    return true;
+                }
+                const closeBtn = settingsView.querySelector('[class*="closeButton_"], [aria-label="Close"], [aria-label="Schließen"]');
+                if (closeBtn) {
+                    closeBtn.click();
+                    return true;
+                }
             }
             const closeModalBtn = document.querySelector(
                 '[class*="closeButton_"], [aria-label="Close"], [aria-label="Schließen"]'
@@ -120,14 +258,57 @@
             return false;
         };
 
-        // Auto-open chat whenever a DM row, server channel, or Friend item is tapped!
-        function handleNavTap(ev) {
+        // Intercept clicks cleanly for:
+        // 1) Video Call camera/stream tiles -> open native Mobile Fullscreen instead of PC minimize toggle!
+        // 2) Discord Settings category tabs -> slide cleanly from menu -> content
+        // 3) DM / Server Channel taps -> slide cleanly to chat & trigger layout refresh
+        function handleGlobalCaptureClick(ev) {
             const target = ev.target;
             if (!(target instanceof Element)) return;
 
+            // 1) Ignore our own custom controls
+            if (target.closest("#tc-video-fs-bar, #tc-mob-settings-bar, #tc-mob-dock, #tuffcord-pull-tab, #tuffcord-quick-drawer, #tuffcord-settings-backdrop")) {
+                return;
+            }
+
+            // 2) Discord Settings sidebar category click -> switch to content view
+            const settingsTab = target.closest('[class*="standardSidebarView_"] [class*="sidebarRegion_"] [role="tab"], [class*="standardSidebarView_"] [class*="sidebarRegion_"] [class*="item_"]');
+            if (settingsTab) {
+                const titleEl = document.getElementById("tc-mob-set-title");
+                if (titleEl && settingsTab.textContent) {
+                    titleEl.textContent = settingsTab.textContent.trim().slice(0, 28) || "Settings";
+                }
+                setTimeout(() => setSettingsPane("content"), 30);
+                return;
+            }
+
+            // 3) Video Call / Stream tile tap -> open Mobile Fullscreen and block Discord's desktop minimize toggle!
+            const fsBtn = target.closest(".tc-tile-fs-btn");
+            if (fsBtn) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const tile = fsBtn.closest('[class*="tile_"], [class*="participant_"], [class*="videoWrapper_"]') || fsBtn.parentElement;
+                if (tile) enterCallFullscreen(tile);
+                return;
+            }
+
+            const callTile = target.closest('[class*="callContainer_"] [class*="tile_"], [class*="videoGridWrapper_"] [class*="tile_"], [class*="root_"] [class*="tile_"], [class*="participant_"]');
+            if (callTile) {
+                const hasMedia = callTile.querySelector("video, canvas, [class*='video_'], [class*='streamPreview_']");
+                // Allow clicks on actual action buttons (mute/stream menu/context menu) EXCEPT Discord's focus/minimize tile wrapper itself
+                const isInteractiveControl = target.closest('button:not([class*="tile_"]):not([class*="videoWrapper_"]), a, [class*="contextMenu_"], [class*="moreButton_"], [class*="menu_"]');
+                if (hasMedia && !isInteractiveControl) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+                    toggleCallFullscreen(callTile);
+                    return;
+                }
+            }
+
+            // 4) Sidebar Channel / DM tap -> open chat pane!
             const inSidebar = target.closest('[class*="sidebarList_"], nav[class*="privateChannels_"]');
             if (inSidebar) {
-                // Ignore search inputs, close-DM X icons, create-DM +, or mute/settings buttons
                 if (target.closest('input, textarea, [class*="searchBar_"], [class*="closeButton_"], [class*="closeIcon_"], [aria-label*="Close DM"], [aria-label*="Create DM"], [aria-label*="Settings"], [aria-label*="Einstellungen"]')) {
                     return;
                 }
@@ -137,25 +318,25 @@
                 );
                 if (isChannelOrDm && !isCategoryHeader) {
                     setTimeout(() => setPane("chat"), 40);
-                    setTimeout(() => setPane("chat"), 200);
+                    setTimeout(() => setPane("chat"), 220);
                     return;
                 }
             }
 
-            // "Friends" row inside DM list
             if (inSidebar && target.closest('[data-list-item-id*="friends"], a[href="/channels/@me"]')) {
                 setTimeout(() => setPane("chat"), 60);
                 return;
             }
 
-            // "Message" CTA on a profile modal
-            if (target.closest('[role="dialog"] button[class*="colorBrand_"], [class*="userProfileOuter_"] button')) {
-                setTimeout(() => setPane("chat"), 150);
+            // Friends list row or profile "Message" button -> jump into chat
+            if (target.closest('[class*="peopleListItem_"] [aria-label*="Message"], [class*="peopleListItem_"] [aria-label*="Nachricht"], [role="dialog"] button[class*="colorBrand_"], [class*="userProfileOuter_"] button')) {
+                setTimeout(() => setPane("chat"), 120);
+                setTimeout(() => setPane("chat"), 320);
             }
         }
-        document.addEventListener("click", handleNavTap, true);
+        document.addEventListener("click", handleGlobalCaptureClick, true);
 
-        // Hook React Router pushState/replaceState for instant 0ms switch when any DM or channel route opens
+        // Watch URL transitions (/channels/...) so deep links & programmatic nav open chat & refresh layout
         let lastHref = location.href;
         function checkRouteChange() {
             if (location.href !== lastHref) {
@@ -182,6 +363,29 @@
         } catch (_) {}
         window.addEventListener("popstate", checkRouteChange);
         setInterval(checkRouteChange, 250);
+
+        // Inject Fullscreen Expand (⤢) button onto active video/stream tiles
+        function ensureVideoTileButtons() {
+            const tiles = document.querySelectorAll('[class*="callContainer_"] [class*="tile_"], [class*="videoGridWrapper_"] [class*="tile_"]');
+            tiles.forEach(tile => {
+                if (!tile.querySelector("video, canvas")) return;
+                if (!tile.querySelector(".tc-tile-fs-btn")) {
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "tc-tile-fs-btn";
+                    btn.title = "Fullscreen";
+                    btn.innerHTML = "&#x26F6;";
+                    tile.appendChild(btn);
+                }
+            });
+            // Clean up stale fullscreen state if the call ended
+            if (document.documentElement?.getAttribute("data-tc-call-fs") === "true") {
+                const activeTile = document.querySelector(".tc-call-fs-tile");
+                if (!activeTile || !document.body.contains(activeTile)) {
+                    exitCallFullscreen();
+                }
+            }
+        }
 
         // Keep clean top-left Back button & top-right Members button in Discord's chat/friends header
         function ensureHeaderNavButtons() {
@@ -258,7 +462,9 @@
         setInterval(() => {
             ensureHeaderNavButtons();
             ensureMobileDock();
-        }, 400);
+            ensureMobileSettingsBar();
+            ensureVideoTileButtons();
+        }, 350);
     }
 
     bootMobile();

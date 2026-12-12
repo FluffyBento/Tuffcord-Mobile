@@ -128,9 +128,9 @@ html.tuffcord-glass:not([data-tuff-bg="native"]) [class*="panels_"] > div {
 [class*="base_"] {
     position: relative !important;
     display: block !important;
-    width: 100vw !important;
+    width: 100% !important;
     max-width: 100vw !important;
-    height: 100vh !important;
+    height: 100% !important;
     overflow: hidden !important;
     padding: 0 !important;
     gap: 0 !important;
@@ -233,6 +233,9 @@ section[class*="panels_"],
     bottom: 4px !important;
     width: calc(100vw - 8px) !important;
     max-width: calc(100vw - 8px) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
     margin: 0 !important;
     z-index: 25 !important;
     border-radius: 18px !important;
@@ -240,6 +243,14 @@ section[class*="panels_"],
     border: 1px solid var(--cos-border, rgba(255, 255, 255, 0.10)) !important;
     overflow: hidden !important;
     transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+[class*="page_"] > [class*="chat_"],
+[class*="page_"] > [class*="container_"],
+[class*="page_"] main[class*="chatContent_"] {
+    min-height: 0 !important;
+    flex: 1 1 auto !important;
+    width: 100% !important;
 }
 
 html:not([data-tc-pane="chat"]):not([data-tc-pane="members"]) [class*="page_"],
@@ -384,11 +395,13 @@ html.tuffcord-glass a[class*="selected_"] {
     font-weight: 600;
 }
 
-/* Modals, Discord User Settings, and Profile Cards fit 100vw cleanly */
+/* Modals, Discord User Settings (2-pane mobile navigation!), and Profile Cards */
 div[class*="root_"][role="dialog"],
 div[class*="userPopoutOuter_"],
-[class*="outer_"][class*="userProfileOuter_"] {
-    max-width: calc(100vw - 12px) !important;
+[class*="outer_"][class*="userProfileOuter_"],
+div[class*="modal_"] {
+    width: calc(100vw - 14px) !important;
+    max-width: calc(100vw - 14px) !important;
     max-height: 90vh !important;
     overflow-y: auto !important;
     border-radius: 18px !important;
@@ -400,6 +413,239 @@ div[class*="userPopoutOuter_"],
     flex-direction: column !important;
     width: 100% !important;
     max-width: 100% !important;
+}
+
+/* Mobile Discord Settings: 2-stage Navigation (Menu <-> Content) with Sticky Top Bar */
+[class*="standardSidebarView_"] {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100% !important;
+    display: block !important;
+    overflow: hidden !important;
+    background: var(--cos-bg-canvas, #070b14) !important;
+}
+
+[class*="standardSidebarView_"] [class*="sidebarRegion_"] {
+    position: fixed !important;
+    top: 52px !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    flex: none !important;
+    justify-content: flex-start !important;
+    overflow-y: auto !important;
+    padding: 8px 12px 32px !important;
+    background: transparent !important;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    z-index: 2 !important;
+}
+
+[class*="standardSidebarView_"] [class*="sidebarRegionScroller_"],
+[class*="standardSidebarView_"] [class*="sidebar_"] {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    transform: none !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    padding: 0 !important;
+}
+
+[class*="standardSidebarView_"] [class*="contentRegion_"] {
+    position: fixed !important;
+    top: 52px !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    overflow-y: auto !important;
+    background: transparent !important;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    z-index: 3 !important;
+}
+
+[class*="standardSidebarView_"] [class*="contentColumn_"],
+[class*="standardSidebarView_"] [class*="customColumn_"] {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100vw !important;
+    padding: 12px 14px 48px !important;
+    box-sizing: border-box !important;
+}
+
+[class*="standardSidebarView_"] [class*="toolsContainer_"] {
+    display: none !important;
+}
+
+html[data-tc-settings-pane="menu"] [class*="standardSidebarView_"] [class*="sidebarRegion_"] {
+    transform: translate3d(0, 0, 0) !important;
+    pointer-events: auto !important;
+}
+html[data-tc-settings-pane="menu"] [class*="standardSidebarView_"] [class*="contentRegion_"] {
+    transform: translate3d(105%, 0, 0) !important;
+    pointer-events: none !important;
+}
+html[data-tc-settings-pane="content"] [class*="standardSidebarView_"] [class*="sidebarRegion_"] {
+    transform: translate3d(-105%, 0, 0) !important;
+    pointer-events: none !important;
+}
+html[data-tc-settings-pane="content"] [class*="standardSidebarView_"] [class*="contentRegion_"] {
+    transform: translate3d(0, 0, 0) !important;
+    pointer-events: auto !important;
+}
+
+#tc-mob-settings-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 52px;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    background: rgba(11, 17, 32, 0.94);
+    backdrop-filter: blur(18px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    color: #f8fafc;
+}
+
+#tc-mob-set-back,
+#tc-mob-set-close {
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+    border-radius: 12px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+#tc-mob-set-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f8fafc;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 48vw;
+}
+
+/* Mobile Video Call & Fullscreen Camera View */
+[class*="callContainer_"] {
+    max-width: 100% !important;
+    min-height: 0 !important;
+}
+
+[class*="callContainer_"] [class*="videoGridWrapper_"] {
+    padding: 6px !important;
+}
+
+[class*="callContainer_"] [class*="tile_"] {
+    position: relative !important;
+    border-radius: 16px !important;
+    overflow: hidden !important;
+}
+
+[class*="callContainer_"] video,
+[class*="callContainer_"] canvas {
+    object-fit: cover !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+
+[class*="callContainer_"] [class*="bottomControls_"] {
+    padding: 8px 6px !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 6px !important;
+}
+
+.tc-tile-fs-btn {
+    position: absolute !important;
+    top: 8px !important;
+    right: 8px !important;
+    z-index: 15 !important;
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
+    background: rgba(8, 12, 22, 0.72) !important;
+    color: #ffffff !important;
+    font-size: 16px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.tc-call-fs-tile {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100% !important;
+    max-width: 100vw !important;
+    max-height: 100% !important;
+    z-index: 99980 !important;
+    background: #000000 !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+.tc-call-fs-tile video,
+.tc-call-fs-tile canvas {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain !important;
+    background: #000000 !important;
+}
+
+.tc-call-fs-tile .tc-tile-fs-btn {
+    display: none !important;
+}
+
+#tc-video-fs-bar {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 99985;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+}
+
+#tc-video-fs-bar.tc-vfs-hidden {
+    opacity: 0;
+}
+
+#tc-video-fs-exit {
+    pointer-events: auto;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(12, 18, 34, 0.82);
+    backdrop-filter: blur(14px);
+    color: #ffffff;
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.tc-vfs-hint {
+    background: rgba(12, 18, 34, 0.65);
+    color: #cbd5e1;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 11.5px;
+    font-weight: 600;
 }
 
 /* Top Pull-Down Quick-Actions Handle & Drawer */

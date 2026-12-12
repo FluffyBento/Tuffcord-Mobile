@@ -25,6 +25,7 @@ import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -54,6 +55,8 @@ class MainActivity : Activity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var vencordDownloadStarted = false
+    private var customFullscreenView: View? = null
+    private var customFullscreenCallback: WebChromeClient.CustomViewCallback? = null
 
     companion object {
         private const val REQ_FILE_CHOOSER = 1001
@@ -264,6 +267,10 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if (customFullscreenView != null) {
+            exitCustomFullscreen()
+            return
+        }
         if (!::webView.isInitialized) {
             super.onBackPressed()
             return
@@ -326,6 +333,33 @@ class MainActivity : Activity() {
                     injectViewportMeta(wv)
                     injectBootstrap(wv)
                 }
+            }
+
+            override fun onRenderProcessGone(
+                wv: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                val curUrl = wv?.url ?: "https://discord.com/channels/@me"
+                try {
+                    wv?.destroy()
+                } catch (_: Throwable) {
+                }
+                val next = WebView(this@MainActivity).apply {
+                    setBackgroundColor(Color.parseColor("#070B14"))
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                }
+                rootContainer.removeAllViews()
+                rootContainer.addView(next)
+                webView = next
+                configureWebView(next)
+                next.loadUrl(curUrl)
+                return true
             }
 
             override fun shouldOverrideUrlLoading(
@@ -396,6 +430,29 @@ class MainActivity : Activity() {
                 return true
             }
 
+            override fun onShowCustomView(view: View?, callback: WebChromeClient.CustomViewCallback?) {
+                if (view == null) return
+                if (customFullscreenView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customFullscreenView = view
+                customFullscreenCallback = callback
+                rootContainer.addView(
+                    view,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+                webView.visibility = View.GONE
+                applySystemBarsVisibility()
+            }
+
+            override fun onHideCustomView() {
+                exitCustomFullscreen()
+            }
+
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
                 val resources = request.resources ?: emptyArray()
@@ -445,6 +502,16 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun exitCustomFullscreen() {
+        val fsView = customFullscreenView ?: return
+        rootContainer.removeView(fsView)
+        customFullscreenView = null
+        webView.visibility = View.VISIBLE
+        customFullscreenCallback?.onCustomViewHidden()
+        customFullscreenCallback = null
+        applySystemBarsVisibility()
     }
 
     private fun enableVoiceAudioMode() {
@@ -623,7 +690,12 @@ class MainActivity : Activity() {
                         }
                     }
                     setRequestProperty("Origin", "https://discord.com")
-                    if (bodyStr != null && method != "GET" && method != "HEAD") {
+                    val bodyBase64 = if (args.isNull("bodyBase64")) "" else args.optString("bodyBase64", "")
+                    if (bodyBase64.isNotEmpty() && method != "GET" && method != "HEAD") {
+                        doOutput = true
+                        val rawBytes = Base64.decode(bodyBase64, Base64.DEFAULT)
+                        outputStream.use { it.write(rawBytes) }
+                    } else if (bodyStr != null && method != "GET" && method != "HEAD") {
                         doOutput = true
                         outputStream.use { it.write(bodyStr.toByteArray(Charsets.UTF_8)) }
                     }
