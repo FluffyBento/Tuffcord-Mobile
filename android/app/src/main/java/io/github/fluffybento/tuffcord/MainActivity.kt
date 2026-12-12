@@ -57,10 +57,14 @@ class MainActivity : Activity() {
     private var vencordDownloadStarted = false
     private var customFullscreenView: View? = null
     private var customFullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var pendingUpdateApkFile: File? = null
 
     companion object {
         private const val REQ_FILE_CHOOSER = 1001
         private const val REQ_MEDIA_PERMS = 1002
+        private const val REQ_INSTALL_UNKNOWN_APPS = 1003
+        private const val MOBILE_RELEASES_API =
+            "https://api.github.com/repos/FluffyBento/Tuffcord-Mobile/releases/latest"
         // Desktop Chromium UA unlocks full Discord Web WebRTC calls/screenshare instead of "Get the app" blocks.
         private const val DESKTOP_COMPAT_UA =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -565,6 +569,14 @@ class MainActivity : Activity() {
                 null
             }
             cb?.onReceiveValue(uris)
+        } else if (requestCode == REQ_INSTALL_UNKNOWN_APPS) {
+            val apk = pendingUpdateApkFile
+            if (apk != null && apk.exists() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (packageManager.canRequestPackageInstalls()) {
+                    pendingUpdateApkFile = null
+                    launchApkInstaller(apk)
+                }
+            }
         }
     }
 
@@ -742,6 +754,192 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun getInstalledVersionName(): String {
+        return try {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+        } catch (_: Exception) {
+            "1.0.0"
+        }
+    }
+
+    private fun parseSemver(raw: String): Triple<Long, Long, Long>? {
+        val core = raw.trim().trimStart('v', 'V').split('-', '+').firstOrNull()?.trim() ?: return null
+        val parts = core.split('.')
+        val maj = parts.getOrNull(0)?.toLongOrNull() ?: return null
+        val min = parts.getOrNull(1)?.toLongOrNull() ?: 0L
+        val pat = parts.getOrNull(2)?.toLongOrNull() ?: 0L
+        return Triple(maj, min, pat)
+    }
+
+    private fun isNewerVersion(current: String, latest: String): Boolean {
+        val c = parseSemver(current) ?: return false
+        val l = parseSemver(latest) ?: return false
+        if (l.first != c.first) return l.first > c.first
+        if (l.second != c.second) return l.second > c.second
+        return l.third > c.third
+    }
+
+    private fun handleCheckUpdate(id: Long, force: Boolean) {
+        ioExecutor.execute {
+            try {
+                val curVer = getInstalledVersionName()
+                val conn = (URL(MOBILE_RELEASES_API).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 12000
+                    readTimeout = 15000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "TuffcordMobile/$curVer")
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                }
+                if (conn.responseCode !in 200..299) {
+                    resolveIpcInWebView(id, false, JSONObject.quote("GitHub API status ${conn.responseCode}"))
+                    return@execute
+                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val rel = JSONObject(body)
+                if (rel.optBoolean("draft", false) || rel.optBoolean("prerelease", false)) {
+                    val empty = JSONObject()
+                        .put("hasUpdate", false)
+                        .put("currentVersion", curVer)
+                        .put("latestVersion", curVer)
+                    resolveIpcInWebView(id, true, empty.toString())
+                    return@execute
+                }
+                val latestClean = rel.optString("tag_name", "").trim().trimStart('v', 'V')
+                val hasUpdate = isNewerVersion(curVer, latestClean)
+                val htmlUrl = rel.optString("html_url", "https://github.com/FluffyBento/Tuffcord-Mobile/releases")
+                val notes = rel.optString("body", "").lines().take(12).joinToString("\n").take(900)
+
+                var assetName: String? = null
+                var downloadUrl: String? = null
+                var assetSize = 0L
+                val assets = rel.optJSONArray("assets") ?: JSONArray()
+                for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    val n = a.optString("name", "")
+                    if (n.endsWith(".apk")) {
+                        assetName = n
+                        downloadUrl = a.optString("browser_download_url", "")
+                        assetSize = a.optLong("size", 0L)
+                        break
+                    }
+                }
+
+                val prefs = getSharedPreferences("tuffcord_updater", MODE_PRIVATE)
+                var suppressed = false
+                if (!force && hasUpdate) {
+                    val ignored = prefs.getString("ignored_version", "") ?: ""
+                    val snoozeUntil = prefs.getLong("snooze_until", 0L)
+                    val nowSec = System.currentTimeMillis() / 1000L
+                    suppressed = (ignored == latestClean) || (snoozeUntil > nowSec)
+                }
+
+                val out = JSONObject()
+                    .put("hasUpdate", hasUpdate)
+                    .put("currentVersion", curVer)
+                    .put("latestVersion", latestClean)
+                    .put("htmlUrl", htmlUrl)
+                    .put("notes", notes)
+                    .put("assetName", assetName ?: JSONObject.NULL)
+                    .put("downloadUrl", downloadUrl ?: JSONObject.NULL)
+                    .put("assetSize", assetSize)
+                    .put("installMode", "apk")
+                    .put("suppressed", suppressed)
+                resolveIpcInWebView(id, true, out.toString())
+            } catch (err: Exception) {
+                resolveIpcInWebView(id, false, JSONObject.quote(err.message ?: "Update check failed"))
+            }
+        }
+    }
+
+    private fun handleDismissUpdate(id: Long, args: JSONObject) {
+        val mode = args.optString("mode", "snooze")
+        val version = args.optString("version", "").trim().trimStart('v', 'V')
+        val prefs = getSharedPreferences("tuffcord_updater", MODE_PRIVATE).edit()
+        if (mode == "ignore" && version.isNotEmpty()) {
+            prefs.putString("ignored_version", version)
+        } else {
+            prefs.putLong("snooze_until", (System.currentTimeMillis() / 1000L) + 24L * 3600L)
+        }
+        prefs.apply()
+        resolveIpcInWebView(id, true, "{\"ok\":true}")
+    }
+
+    private fun isTrustedMobileReleaseUrl(url: String): Boolean {
+        return url.startsWith("https://github.com/FluffyBento/Tuffcord-Mobile/") ||
+            url.startsWith("https://objects.githubusercontent.com/") ||
+            url.startsWith("https://release-assets.githubusercontent.com/")
+    }
+
+    private fun handleInstallUpdate(id: Long, args: JSONObject) {
+        ioExecutor.execute {
+            try {
+                val downloadUrl = args.optString("downloadUrl", "")
+                val rawName = args.optString("assetName", "Tuffcord-Mobile-update.apk")
+                val safeName = File(rawName).name.let { if (it.endsWith(".apk")) it else "Tuffcord-Mobile-update.apk" }
+                if (!isTrustedMobileReleaseUrl(downloadUrl)) {
+                    resolveIpcInWebView(id, false, JSONObject.quote("Untrusted APK URL"))
+                    return@execute
+                }
+
+                val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
+                val apkFile = File(updatesDir, safeName)
+                val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 45000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "TuffcordMobile/${getInstalledVersionName()}")
+                }
+                if (conn.responseCode !in 200..299) {
+                    resolveIpcInWebView(id, false, JSONObject.quote("Download HTTP ${conn.responseCode}"))
+                    return@execute
+                }
+                conn.inputStream.use { inp ->
+                    apkFile.outputStream().use { out ->
+                        inp.copyTo(out)
+                    }
+                }
+
+                runOnUiThread {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                        pendingUpdateApkFile = apkFile
+                        val permIntent = Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        )
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(permIntent, REQ_INSTALL_UNKNOWN_APPS)
+                        val msg = JSONObject()
+                            .put("started", true)
+                            .put("message", "Allow 'Install unknown apps' for Tuffcord Mobile, then installer opens automatically.")
+                        resolveIpcInWebView(id, true, msg.toString())
+                    } else {
+                        launchApkInstaller(apkFile)
+                        val msg = JSONObject()
+                            .put("started", true)
+                            .put("message", "APK downloaded. Opening Android package installer...")
+                        resolveIpcInWebView(id, true, msg.toString())
+                    }
+                }
+            } catch (err: Exception) {
+                resolveIpcInWebView(id, false, JSONObject.quote(err.message ?: "APK download failed"))
+            }
+        }
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        try {
+            val contentUri = Uri.parse("content://$packageName.apkprovider/updates/${apkFile.name}")
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(installIntent)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun resolveIpcInWebView(id: Long, ok: Boolean, payloadLiteral: String) {
         val js = "window.__tuffcordResolveIpc && window.__tuffcordResolveIpc($id, $ok, $payloadLiteral);"
         runOnUiThread {
@@ -761,6 +959,21 @@ class MainActivity : Activity() {
                 if (method == "TuffcordHttpFetch") {
                     val args = req.optJSONObject("args") ?: JSONObject()
                     handleHttpFetch(id, args)
+                    return
+                }
+                if (method == "TuffcordCheckUpdate") {
+                    val args = req.optJSONObject("args") ?: JSONObject()
+                    handleCheckUpdate(id, args.optBoolean("force", false))
+                    return
+                }
+                if (method == "TuffcordInstallUpdate") {
+                    val args = req.optJSONObject("args") ?: JSONObject()
+                    handleInstallUpdate(id, args)
+                    return
+                }
+                if (method == "TuffcordDismissUpdate") {
+                    val args = req.optJSONObject("args") ?: JSONObject()
+                    handleDismissUpdate(id, args)
                     return
                 }
             } catch (_: Exception) {

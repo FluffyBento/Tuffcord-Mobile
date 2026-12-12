@@ -164,6 +164,7 @@
             return Boolean(
                 document.getElementById("tuffcord-quick-drawer")?.classList.contains("open") ||
                 document.getElementById("tuffcord-settings-backdrop") ||
+                document.getElementById("tuffcord-update-backdrop") ||
                 document.querySelector('[role="dialog"], [class*="standardSidebarView_"], [class*="layer_"] [class*="focusLock_"]')
             );
         }
@@ -219,6 +220,11 @@
             const quick = document.getElementById("tuffcord-quick-drawer");
             if (quick && quick.classList.contains("open")) {
                 document.getElementById("tc-qd-close")?.click();
+                return true;
+            }
+            const updateModal = document.getElementById("tuffcord-update-backdrop");
+            if (updateModal) {
+                updateModal.remove();
                 return true;
             }
             const settingsModal = document.getElementById("tuffcord-settings-backdrop");
